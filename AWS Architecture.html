@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWS Hypercomplex 3D — Complete Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#04060f;overflow:hidden;font-family:'IBM Plex Mono',monospace;user-select:none}
+canvas{display:block;cursor:grab}
+canvas.drag{cursor:grabbing}
+
+#hdr{position:fixed;top:0;left:0;right:0;padding:14px 22px 28px;
+  background:linear-gradient(180deg,rgba(4,6,15,.97) 0%,transparent 100%);
+  pointer-events:none;z-index:50;}
+#hdr-title{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:.1em;color:#E0E4F0}
+#hdr-title span{color:#FF9900}
+#hdr-sub{font-size:9.5px;color:#444860;letter-spacing:.14em;margin-top:3px}
+#hdr-count{font-size:9px;color:#9B6FFF;letter-spacing:.1em;margin-top:2px}
+
+/* ── SIDE LABELS ─────────────── */
+#side-left,#side-right{
+  position:fixed;top:50%;transform:translateY(-50%);
+  display:flex;flex-direction:column;gap:1px;
+  z-index:40;pointer-events:none;
+}
+#side-left{left:0}
+#side-right{right:0}
+.sl{padding:5px 9px;font-size:8.5px;font-weight:600;letter-spacing:.14em;
+  border-left:2px solid currentColor;opacity:.55;white-space:nowrap;}
+.sr{padding:5px 9px;font-size:8.5px;font-weight:600;letter-spacing:.14em;
+  border-right:2px solid currentColor;opacity:.55;white-space:nowrap;text-align:right;}
+
+/* ── TOOLTIP ─────────────────── */
+#tip{position:fixed;pointer-events:none;z-index:200;
+  background:rgba(4,6,15,.97);border:1px solid #1C1F2E;border-radius:3px;
+  padding:7px 11px;font-size:12px;color:#E0E4F0;white-space:nowrap;
+  opacity:0;transition:opacity .1s;transform:translateY(-3px);}
+#tip.show{opacity:1;transform:translateY(0)}
+#tip-sub{font-size:10px;color:#444860;margin-top:2px}
+
+/* ── INFO PANEL ──────────────── */
+#info{position:fixed;right:-340px;top:52px;width:320px;
+  background:rgba(7,9,20,.97);border:1px solid #1C1F2E;
+  border-right:none;border-radius:4px 0 0 4px;
+  padding:18px;z-index:100;
+  transition:right .3s cubic-bezier(.4,0,.2,1);
+  max-height:calc(100vh - 70px);overflow-y:auto;}
+#info.open{right:0}
+#info-close{float:right;cursor:pointer;color:#444860;font-size:14px;
+  pointer-events:auto;padding:2px 4px;transition:color .15s;}
+#info-close:hover{color:#E0E4F0}
+#i-badge{display:inline-block;font-size:9px;font-weight:600;
+  letter-spacing:.12em;color:#04060f;padding:2px 8px;
+  border-radius:2px;margin-bottom:10px;}
+#i-name{font-size:17px;font-weight:600;color:#E0E4F0;margin-bottom:2px;line-height:1.2}
+#i-cat{font-size:10px;color:#444860;letter-spacing:.1em;margin-bottom:10px}
+#i-desc{font-size:11.5px;color:#7A7F94;line-height:1.7;margin-bottom:10px;
+  border-left:2px solid #1C1F2E;padding-left:9px;}
+.isl{font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+#i-why{font-size:11.5px;color:#7A7F94;line-height:1.6;margin-bottom:10px;}
+#i-trap{background:rgba(255,224,102,.05);border:1px solid rgba(255,224,102,.2);
+  border-radius:3px;padding:9px;font-size:11px;color:#7A7F94;line-height:1.6;}
+#i-trap::before{content:'⚠ TRAP: ';font-weight:600;color:#FFE066;font-size:10px}
+#i-conns{margin-top:10px}
+.ci{display:flex;align-items:center;gap:7px;font-size:11px;color:#444860;
+  padding:4px 0;border-bottom:1px solid #0a0c18;}
+.ci-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+
+/* ── FLOW BUTTONS ────────────── */
+#flows{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
+  display:flex;flex-direction:column;gap:4px;z-index:50;align-items:center;}
+.flow-row{display:flex;gap:5px}
+.fb{font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:600;
+  letter-spacing:.1em;padding:5px 12px;border-radius:2px;cursor:pointer;
+  border:1px solid;transition:all .15s;background:transparent;text-transform:uppercase;}
+.fb.active{color:#04060f}
+
+/* ── LEGEND ──────────────────── */
+#legend{position:fixed;bottom:80px;left:12px;z-index:50;
+  display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;}
+.lg{display:flex;align-items:center;gap:5px;font-size:9.5px;color:#444860}
+.ld{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+
+#hint{position:fixed;bottom:14px;right:14px;font-size:9.5px;
+  color:#222540;letter-spacing:.1em;z-index:50;line-height:1.7;text-align:right;
+  display:flex;flex-direction:column;align-items:flex-end;gap:7px;}
+
+/* ── NODE LABELS ─────────────── */
+#lc{position:fixed;top:0;left:0;width:100%;height:100%;
+  pointer-events:none;z-index:30;}
+.nl{position:absolute;display:flex;align-items:center;gap:3px;
+  transform:translate(-50%,-100%);pointer-events:none;will-change:transform;}
+.nl-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;}
+.nl-text{font-family:'IBM Plex Mono',monospace;font-weight:600;
+  color:#B8BCCE;background:rgba(4,6,15,.78);
+  padding:1px 6px;border-radius:2px;letter-spacing:.04em;
+  white-space:nowrap;line-height:1.4;}
+.nl.sel .nl-text{color:#fff;background:rgba(4,6,15,.95);
+  box-shadow:0 0 0 1px rgba(255,255,255,.18);}
+#lbl-btn{font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:600;
+  letter-spacing:.1em;padding:5px 11px;border-radius:2px;cursor:pointer;
+  border:1px solid #2A2F48;background:transparent;color:#444860;
+  text-transform:uppercase;transition:all .15s;pointer-events:auto;}
+#lbl-btn.on{color:#E0E4F0;border-color:#555A72;}
+#lbl-btn:hover{border-color:#666C88;color:#E0E4F0;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hdr">
+  <div id="hdr-title">AWS <span>Hypercomplex</span> 3D — Complete Architecture</div>
+  <div id="hdr-sub">SAP-C02 MENTAL MAP · DRAG:ORBIT · SCROLL:ZOOM · CLICK:DETAILS · FILTER FLOWS</div>
+  <div id="hdr-count">70 SERVICES · 100+ CONNECTIONS · 10 ARCHITECTURAL LAYERS</div>
+</div>
+
+<div id="side-left">
+  <div class="sl" style="color:#00D4FF">GLOBAL EDGE</div>
+  <div class="sl" style="color:#FF4040">EGRESS VPC</div>
+  <div class="sl" style="color:#FF9900">INGRESS</div>
+  <div class="sl" style="color:#00FFAA">CI / CD</div>
+  <div class="sl" style="color:#00CC88">COMPUTE</div>
+  <div class="sl" style="color:#FFB559">MIDDLEWARE</div>
+  <div class="sl" style="color:#9B6FFF">STREAMING</div>
+  <div class="sl" style="color:#4D90FE">DATA</div>
+  <div class="sl" style="color:#FF6B35">ANALYTICS</div>
+  <div class="sl" style="color:#8C90A4">ON-PREMISES</div>
+</div>
+
+<div id="side-right">
+  <div class="sr" style="color:#E040FB">IDENTITY PLANE</div>
+  <div class="sr" style="color:#5B9BFF">OBSERVABILITY</div>
+  <div class="sr" style="color:#FF4040">SECURITY FABRIC</div>
+</div>
+
+<div id="tip"><div id="tip-name"></div><div id="tip-sub"></div></div>
+
+<div id="info">
+  <span id="info-close" onclick="selectNode(null)">✕</span>
+  <div id="i-badge"></div>
+  <div id="i-name"></div>
+  <div id="i-cat"></div>
+  <div id="i-desc"></div>
+  <div class="isl" style="color:#00CC88">Why this service</div>
+  <div id="i-why"></div>
+  <div class="isl" style="color:#FFE066">Exam trap</div>
+  <div id="i-trap"></div>
+  <div id="i-conns"><div class="isl" style="color:#444860;margin-top:10px">Connections</div><div id="i-clist"></div></div>
+</div>
+
+<div id="flows">
+  <div class="flow-row">
+    <button class="fb active" data-f="all" onclick="setFlow('all')" style="color:#E0E4F0;border-color:#1C1F2E">ALL FLOWS</button>
+    <button class="fb" data-f="request" onclick="setFlow('request')" style="color:#00D4FF;border-color:#00D4FF30">REQUEST</button>
+    <button class="fb" data-f="stream" onclick="setFlow('stream')" style="color:#9B6FFF;border-color:#9B6FFF30">STREAMING</button>
+    <button class="fb" data-f="dr" onclick="setFlow('dr')" style="color:#00CC88;border-color:#00CC8830">DR / REPLICATION</button>
+    <button class="fb" data-f="hybrid" onclick="setFlow('hybrid')" style="color:#8C90A4;border-color:#8C90A430">HYBRID</button>
+  </div>
+  <div class="flow-row">
+    <button class="fb" data-f="identity" onclick="setFlow('identity')" style="color:#E040FB;border-color:#E040FB30">IDENTITY</button>
+    <button class="fb" data-f="cicd" onclick="setFlow('cicd')" style="color:#00FFAA;border-color:#00FFAA30">CI / CD</button>
+    <button class="fb" data-f="observe" onclick="setFlow('observe')" style="color:#5B9BFF;border-color:#5B9BFF30">OBSERVE</button>
+    <button class="fb" data-f="security" onclick="setFlow('security')" style="color:#FF4040;border-color:#FF404030">SECURITY</button>
+    <button class="fb" data-f="middleware" onclick="setFlow('middleware')" style="color:#FFB559;border-color:#FFB55930">MIDDLEWARE</button>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="lg"><div class="ld" style="background:#00D4FF"></div>Edge/Network</div>
+  <div class="lg"><div class="ld" style="background:#FF9900"></div>Compute/API</div>
+  <div class="lg"><div class="ld" style="background:#00CC88"></div>Containers</div>
+  <div class="lg"><div class="ld" style="background:#9B6FFF"></div>Streaming</div>
+  <div class="lg"><div class="ld" style="background:#FFE066"></div>Queue/Storage</div>
+  <div class="lg"><div class="ld" style="background:#4D90FE"></div>Database</div>
+  <div class="lg"><div class="ld" style="background:#FF6B35"></div>Analytics</div>
+  <div class="lg"><div class="ld" style="background:#E040FB"></div>Identity</div>
+  <div class="lg"><div class="ld" style="background:#5B9BFF"></div>Observability</div>
+  <div class="lg"><div class="ld" style="background:#FF4040"></div>Security</div>
+</div>
+
+<div id="lc"></div>
+<div id="hint">
+  <button id="lbl-btn" class="on" onclick="toggleLabels()">LABELS ●</button>
+  <span>LEFT DRAG: orbit<br>RIGHT DRAG: pan center<br>ARROWS: pan · SHIFT+↑↓: fast<br>SCROLL: zoom · R: reset</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// PALETTE
+// ═══════════════════════════════════════════════════════════════
+const C={
+  net:0x00D4FF, compute:0xFF9900, container:0x00CC88,
+  stream:0x9B6FFF, queue:0xFFE066, db:0x4D90FE,
+  analytics:0xFF6B35, security:0xFF4040, hybrid:0x8C90A4,
+  storage:0xFFB559, identity:0xE040FB, observe:0x5B9BFF,
+  cicd:0x00FFAA, middleware:0xFFBD59,
+};
+const FC={
+  request:0x00D4FF, stream:0x9B6FFF, dr:0x00CC88,
+  hybrid:0x8C90A4, security:0xFF4040, analytics:0xFFE066,
+  identity:0xE040FB, cicd:0x00FFAA, observe:0x5B9BFF,
+  middleware:0xFFBD59,
+};
+
+// ═══════════════════════════════════════════════════════════════
+// NODE DATA  [id, label, sub, x, y, z, color, size, info]
+// ═══════════════════════════════════════════════════════════════
+const NODES=[
+// ── INTERNET ──────────────────────────────────────────────────
+['internet','Internet','Global end users',0,13,0,C.net,0.65,{
+  cat:'Traffic Origin',badge:'#00D4FF',
+  desc:'All client traffic: mobile, web browser, IoT. Route 53 resolves the FQDN and returns the nearest healthy regional ALB or Global Accelerator anycast IP.',
+  why:'Starting point for every request path. Route 53 latency routing + Global Accelerator anycast together provide DNS-independent sub-30s failover.',
+  trap:'DNS failover depends on client TTL. A client with a 5-minute cached record will still hit a dead endpoint for 5 minutes after Route 53 switches. Combine with Global Accelerator for TTL-independent failover.'}],
+
+// ── GLOBAL EDGE ────────────────────────────────────────────────
+['route53','Route 53','Latency · failover · geo',-7,9,-2,C.net,0.48,{
+  cat:'Global DNS',badge:'#00D4FF',
+  desc:'Latency, failover, geolocation, geoproximity, and weighted routing. Health checks every 10–30s. Alias records to CloudFront, ALB, GA.',
+  why:'Sends each user to the nearest healthy endpoint. Low-TTL failover routing is the DNS-level HA strategy.',
+  trap:'Route 53 latency routing ≠ health check failover. Use a failover routing record type for HA, not latency. Also: latency routing picks the lowest-latency region, which may not be the geographically nearest one.'}],
+
+['cloudfront','CloudFront','CDN · WAF · Lambda@Edge',0,9,0,C.compute,0.72,{
+  cat:'CDN / Edge Cache',badge:'#FF9900',
+  desc:'400+ PoPs globally. HTTP/S cache, WAF integration, OAC for S3/ALB origin auth. Behaviours route path patterns to different origins or Lambda functions.',
+  why:'Absorbs 70–90% of origin load via cache. Adds DDoS absorption. Lambda@Edge adds programmable compute without VPN round-trips.',
+  trap:'CloudFront IPs are dynamic — cannot be firewall-whitelisted. CloudFront is HTTP/S only — use Global Accelerator for UDP/non-HTTP. CloudFront Functions (viewer events, sub-ms) vs Lambda@Edge (all events, full Lambda SDK) — cost and capability differ significantly.'}],
+
+['lambda_edge','Lambda@Edge','4 events · origin + viewer',2,7.5,3.5,C.compute,0.43,{
+  cat:'Edge Compute',badge:'#FF9900',
+  desc:'Lambda at CloudFront PoPs. Events: Viewer Request, Viewer Response, Origin Request, Origin Response. Use for JWT validation, A/B testing, geo-redirect, request signing, SEO headers.',
+  why:'Eliminates round-trip to origin for auth rejection, request normalization, and dynamic origin selection. Runs in 13 edge PoP locations.',
+  trap:'5s timeout (viewer events), 30s (origin events). NO VPC access, NO environment variables, NO AWS SDK calls. For simple tasks (header add/remove, redirect, URL rewrite) use CloudFront Functions — 1ms execution, 10× cheaper, viewer events only.'}],
+
+['waf','AWS WAF','OWASP · rate · bot control',5,9,1,C.security,0.38,{
+  cat:'L7 Firewall',badge:'#FF4040',
+  desc:'Managed rule groups: OWASP Top 10, Bot Control, ATP (Account Takeover Prevention), IP Reputation, Anonymous IP. Custom rules: regex, geo-match, rate-based.',
+  why:'Blocks SQLi, XSS, SSRF, credential stuffing, layer-7 DDoS. Firewall Manager deploys WAF rules org-wide. Required for PCI-DSS and SOC 2.',
+  trap:'WAF rate-based rules use 5-minute sliding window — not for sub-minute burst. WAF capacity units (WCU): 1,500 per WebACL. Bot Control (common) = 50 WCU, targeted = 50 WCU — may push you over limit at scale.'}],
+
+['shield','Shield Adv','DDoS SRT · cost SLA',8,9,-1,C.security,0.38,{
+  cat:'DDoS Protection',badge:'#FF4040',
+  desc:'L3/4/7 DDoS protection. 24×7 Shield Response Team (SRT). Cost protection SLA (credits for scale-up costs). Advanced SLA for route table mitigations.',
+  why:'SLA-backed DDoS response. SRT writes custom WAF rules mid-attack. Required for financial, gaming, DNS operators. $3,000/month per org.',
+  trap:'Shield Standard is free but has no SLA and no SRT. Advanced covers all resources under the org for one price. Firewall Manager with Shield Advanced policy needed for org-wide consistent deployment.'}],
+
+['global_accel','Global Accelerator','Anycast IPs · 10s FO · TCP+UDP',-5,9,2,C.net,0.52,{
+  cat:'Global Anycast',badge:'#00D4FF',
+  desc:'2 static anycast IPs routed via AWS backbone to nearest regional endpoint. Health detection ~10s. Supports any TCP/UDP protocol. Client affinity for session stickiness.',
+  why:'Static IPs for firewall whitelist. Sub-30s failover independent of DNS TTL. Non-HTTP workloads (gaming UDP, IoT MQTT over TCP, financial FIX).',
+  trap:'GA accelerates routing, it does NOT cache. CloudFront = cache + edge compute. GA = network path acceleration. "Static IPs" on exam always points to GA, never CloudFront.'}],
+
+// ── EGRESS VPC ─────────────────────────────────────────────────
+['nat_gw','NAT Gateway','Centralized egress VPC',-11,7,-2.5,C.security,0.4,{
+  cat:'Egress VPC — NAT',badge:'#FF4040',
+  desc:'Centralized NAT Gateways in a dedicated Egress VPC. ALL workload VPC outbound 0.0.0.0/0 routes through TGW → Egress VPC → NAT → Internet. Replaces per-VPC NAT GWs.',
+  why:'Centralizes internet egress into one VPC for cost (fewer NAT GWs) and inspection. All outbound traffic flows through Network Firewall before reaching internet.',
+  trap:'NAT Gateway charges per GB transferred. At high egress volume, a NAT GW can cost more than the instances. Cross-AZ traffic to NAT GW adds $0.01/GB — always deploy NAT GW in same AZ as subnets using it.'}],
+
+['network_fw','Network Firewall','Suricata IDS/IPS · egress',-9,7,-2.5,C.security,0.4,{
+  cat:'Egress VPC — IDS/IPS',badge:'#FF4040',
+  desc:'Stateful Suricata-compatible rule engine. Domain filtering (allow/block FQDNs), TLS inspection, custom rule groups. Deployed in centralized Egress VPC before NAT GW.',
+  why:'Blocks data exfiltration via DNS, HTTPS to C2 servers, malware callbacks. Fulfills compliance requirements for outbound traffic inspection.',
+  trap:'Network Firewall is for stateful L4/L7 inspection. For 3rd-party appliances (Palo Alto, Fortinet), use GWLB instead. Network Firewall does NOT inspect east-west VPC traffic without routing through it — need GWLB or separate attachment per workload VPC.'}],
+
+['gwlb','Gateway Load Balancer','E-W inspection · 3rd-party NVA',-7,7,-2.5,C.security,0.4,{
+  cat:'Egress VPC — GWLB',badge:'#FF4040',
+  desc:'Distributes east-west traffic to a fleet of Network Virtual Appliances (NVAs: Palo Alto, Fortinet, Suricata). Transparent inline inspection. Uses GENEVE encapsulation.',
+  why:'When you need 3rd-party appliance with existing policy management, TLS decryption cluster, or stateful session tracking across a VM fleet. Scales NVA fleet automatically.',
+  trap:'GWLB requires TGW east-west routing to steer traffic through it. Without the TGW route table entry pointing to the GWLB endpoint, traffic bypasses inspection. Also: GWLB does NOT terminate TLS — the NVA does.'}],
+
+// ── INGRESS ─────────────────────────────────────────────────────
+['alb_east','ALB us-east-1','L7 routing · auth · health',-9,5.5,0,C.compute,0.52,{
+  cat:'Application Load Balancer — Primary',badge:'#FF9900',
+  desc:'Content-based routing (path/header/host/query string). OIDC and Cognito authentication. WAF attachment. Target groups for ECS tasks, Lambda, IPs. Blue/green via CodeDeploy.',
+  why:'Routes to ECS tasks by service (path prefix). Authenticates users before any backend code executes. Health checks every 5s. SSL/TLS termination.',
+  trap:'ALB IPs change — never hardcode. ALB DNS name is stable. Default idle timeout is 60s — increase for WebSocket and long-polling apps. ALB cannot preserve client IP to Lambda targets without X-Forwarded-For.'}],
+
+['apigw_east','API Gateway','REST · HTTP · WebSocket',-6,5,2,C.compute,0.48,{
+  cat:'API Management',badge:'#FF9900',
+  desc:'REST (full features), HTTP (cheaper, lower latency), WebSocket (persistent connections). Throttling per-route and per-client. Lambda/JWT authorizers. Response caching. Usage plans.',
+  why:'Throttle protects ECS from spikes. WebSocket manages 500k+ concurrent connections for real-time. HTTP API is 70% cheaper than REST for simple proxying.',
+  trap:'Hard 29-second integration timeout. Any backend taking > 29s MUST use async pattern: accept request → put on SQS → return 202 → client polls or receives webhook. Cannot extend this limit.'}],
+
+['appsync','AppSync','GraphQL · subscriptions · offline',-12,5,-1,C.stream,0.38,{
+  cat:'GraphQL API',badge:'#9B6FFF',
+  desc:'Managed GraphQL: subscriptions (WebSocket), offline delta sync, direct resolvers to DDB/Lambda/HTTP/RDS. Amplify integration for mobile/web.',
+  why:'Mobile apps needing real-time collaborative features. Subscriptions push updates to all connected clients on DDB change. Eliminates polling.',
+  trap:'AppSync subscriptions NOT suitable for high-freq IoT telemetry. Use IoT Core for device telemetry. AppSync is for app-to-user push, not device-to-cloud ingestion.'}],
+
+['alb_west','ALB us-west-2','Warm standby DR',9,5.5,0,C.compute,0.38,{
+  cat:'ALB — DR Region',badge:'#FF9900',
+  desc:'Warm Standby ALB in us-west-2. 20% normal capacity. Global Accelerator detects east failure in ~10s and shifts traffic.',
+  why:'Warm Standby DR pattern. Pre-deployed, pre-tested, scales to 100% in under 5 min.',
+  trap:'Actual RTO = GA detection (10s) + DNS update (0–30s) + ECS scale-up (90s–3min) + Aurora promotion (~5min). Real RTO is 7–10 min minimum. Test it quarterly via FIS.'}],
+
+// ── IDENTITY PLANE (far right, y=0..7) ─────────────────────────
+['identity_center','IAM Identity Center','SSO · SCIM · permission sets',21,6.5,0,C.identity,0.5,{
+  cat:'Human SSO to AWS',badge:'#E040FB',
+  desc:'Central SSO hub. Connects to Managed AD or external IdP via SAML/OIDC. SCIM auto-provisions users/groups. Permission Sets map AD groups to IAM roles in member accounts. Multi-account console + CLI access.',
+  why:'Single sign-on for all developers and ops to all accounts. SCIM ensures that when AD user is offboarded, all AWS access is automatically revoked.',
+  trap:'Identity Center is REGIONAL — it has no auto-failover. If the home region (where Identity Center is deployed) fails, humans cannot log in. Mitigation: per-account SAML IdP records as break-glass. Keep IaC for Identity Center ready to redeploy in DR region.'}],
+
+['managed_ad','Managed AD','Enterprise · forest trust · multi-rgn',21,4,0,C.identity,0.48,{
+  cat:'Corporate Directory (AWS)',badge:'#E040FB',
+  desc:'AWS Managed Microsoft AD Enterprise Edition. Two-way forest trust with on-prem AD. Multi-region replication (same trusts preserved). Used by FSx Windows, RDS SQL Server, WorkSpaces, EC2 domain join.',
+  why:'Enterprise Edition supports multi-region — AD exists in us-east-1 and eu-west-1 with same forest trusts, no rebuild during DR. AD Connector (alternative) is stateless proxy only.',
+  trap:'AD Connector is NOT a replacement for Managed AD — it cannot extend schema, cannot be used with some FSx configs, has no local auth caching. Simple AD has no trust relationship to on-prem. For hybrid, the only real choice is Managed AD Enterprise.'}],
+
+['roles_anywhere','IAM Roles Anywhere','X.509 → STS · machine auth',21,2,0,C.identity,0.4,{
+  cat:'Machine Identity (On-prem)',badge:'#E040FB',
+  desc:'On-prem servers and CI systems exchange an X.509 certificate (from internal PKI/ACM PCA) for temporary AWS credentials via STS AssumeRoleWithCertificate. No long-lived access keys.',
+  why:'Eliminates long-lived IAM access keys on-prem. Jenkins, Terraform, on-prem app servers get short-lived credentials tied to a certificate identity.',
+  trap:'IAM Identity Center is for HUMANS via SAML/OIDC. Roles Anywhere is for MACHINES via X.509. On the exam: "on-prem server must assume IAM role" = Roles Anywhere. "Developer must log in to AWS console" = Identity Center.'}],
+
+['acm_pca','ACM Private CA','Internal PKI · certificate chain',21,0,0,C.identity,0.36,{
+  cat:'Private Certificate Authority',badge:'#E040FB',
+  desc:'Managed private CA hierarchy (root + intermediate). Issues X.509 certs for internal services, mTLS, Roles Anywhere, IoT devices. Integrates with ACM for auto-renewal.',
+  why:'Foundation of internal PKI. Roles Anywhere needs a trusted CA to issue certs. mTLS between microservices needs internal certs. Much cheaper than commercial CA for internal use.',
+  trap:'ACM PCA is not the same as ACM. ACM = public TLS certs for ALB/CloudFront (free, auto-renew). ACM PCA = private CA hierarchy for internal certs ($400/month per CA). Confusing these is a common exam mistake.'}],
+
+// ── CI/CD ──────────────────────────────────────────────────────
+['codepipeline','CodePipeline','Release orchestration pipeline',-7,3.8,4.5,C.cicd,0.4,{
+  cat:'CI/CD Orchestration',badge:'#00FFAA',
+  desc:'Orchestrates source → build → test → deploy stages. Integrates with GitHub/GitLab/Bitbucket via CodeConnections, CodeBuild, CodeDeploy, ECS, Lambda, CloudFormation, Step Functions.',
+  why:'Automates every merge-to-main into a tested, deployed artifact. Approval gates before prod. Parallel actions for multiple environments.',
+  trap:'CodeCommit is DEPRECATED for new customers — use GitHub/GitLab via CodeConnections. On the exam, any "new project" using CodeCommit as VCS is a wrong answer. CodePipeline itself is still valid.'}],
+
+['codebuild','CodeBuild','Build · test · containerize',-5,3.8,5.5,C.cicd,0.38,{
+  cat:'Managed Build',badge:'#00FFAA',
+  desc:'Fully managed build service. Runs Docker containers with custom buildspec.yaml. Caches dependencies in S3. Integrates with ECR for image push. VPC access for private resources.',
+  why:'Builds, tests, and pushes Docker images to ECR. Runs unit tests, SAST scans, and Trivy/Inspector vulnerability scans inline before pushing.',
+  trap:'CodeBuild runs in a managed container — it needs VPC access configured to reach private resources (databases, internal APIs) during tests. Without VPC config, test stage cannot hit your RDS.'}],
+
+['ecr','ECR','Container registry · image scan',-3,3.8,4.5,C.cicd,0.42,{
+  cat:'Container Registry',badge:'#00FFAA',
+  desc:'Managed Docker/OCI registry. Cross-region replication. Inspector v2 continuously scans images for CVEs. Lifecycle policies clean up old tags. Private or public repositories.',
+  why:'Source of truth for all container images. ECS task definitions reference ECR image URIs. DR region needs its own ECR replica — without it, ECS scale-up fails silently.',
+  trap:'ECR cross-region replication must be configured before DR failover. If images are not replicated, ECS in the DR region cannot pull them and tasks fail to launch. This is one of the most commonly missed DR dependencies.'}],
+
+['codedeploy','CodeDeploy','Blue/green · rolling · canary',-1,3.8,3.5,C.cicd,0.38,{
+  cat:'Deployment Automation',badge:'#00FFAA',
+  desc:'Blue/green and canary deployments for ECS, Lambda, EC2. Shifts traffic gradually, runs alarms, auto-rollbacks on failure. Zero-downtime ECS deployments via ALB target group swap.',
+  why:'ECS blue/green: deploy new task definition to green target group, validate, shift traffic from ALB, terminate blue. Automatic rollback if CloudWatch alarms fire.',
+  trap:'CodeDeploy blue/green for ECS requires two target groups and an ALB. The ALB listener rule must support the blue/green swap. Lambda deployments use weighted aliases — different mechanism.'}],
+
+// ── COMPUTE ────────────────────────────────────────────────────
+['ecs_east','ECS Fargate','Primary compute — no nodes',-10,2,0,C.container,0.65,{
+  cat:'Serverless Containers',badge:'#00CC88',
+  desc:'ECS tasks on Fargate. Per-task IAM roles via ECS task role. Target-tracking autoscaling. Service Connect for service mesh. Pulls images from ECR. Receives blue/green from CodeDeploy.',
+  why:'Zero node management. Per-task billing. Scales to zero. App teams focus on containers not clusters. Service Connect replaces external service mesh for most use cases.',
+  trap:'Fargate CANNOT: daemonsets, GPU, kernel modules, host EDR agents, Windows gMSA (limited), privileged containers. Any of these = ECS on EC2. "Security agent on every node" = ECS on EC2.'}],
+
+['eks','EKS + Karpenter','K8s · daemonsets · GPU · operators',-13,2,-3,C.container,0.52,{
+  cat:'Managed Kubernetes',badge:'#00CC88',
+  desc:'Managed K8s control plane. Karpenter auto-provisions right-sized EC2 nodes for pending pods. IRSA (IAM Roles for Service Accounts) or EKS Pod Identity for pod-level IAM. Managed node groups or self-managed.',
+  why:'Required for: K8s Operators (Spark, Kafka, Argo CD), daemonsets (Falco, Datadog), GPU workloads, team with K8s expertise, Helm/Istio/OpenTelemetry ecosystem.',
+  trap:'EKS is NOT simpler than ECS. Control plane upgrades, node group management, VPC CNI tuning, CoreDNS config, cluster autoscaler/Karpenter are real operational overhead. If the team has no K8s expertise, ECS Fargate is almost always right. IRSA vs EKS Pod Identity: Pod Identity is newer, simpler (no OIDC provider setup), preferred for new workloads.'}],
+
+['lambda_fn','Lambda','Event processors · sub-15min',-6,1.5,3.5,C.compute,0.52,{
+  cat:'Serverless Functions',badge:'#FF9900',
+  desc:'SQS/EventBridge/Kinesis/DDB Streams/S3 event consumers. SnapStart for Java cold-start. Provisioned Concurrency for latency-sensitive APIs. VPC or non-VPC. Layers for shared code.',
+  why:'Zero idle cost. Scales to 1,000 concurrent by default (soft limit, increase via support). Ideal for event processing, notification dispatch, real-time Kinesis enrichment, CDC from DDB Streams.',
+  trap:'15-min max timeout. Cold starts: Node.js ~100ms, Python ~200ms, Java ~1s (use SnapStart). Lambda in VPC has cold start delay for ENI attachment. Lambda cannot maintain persistent TCP connections — API GW WebSocket handles connections, Lambda handles per-message events.'}],
+
+['step_fn','Step Functions','Workflow · retry · parallel · approval',-3,2.5,1,C.compute,0.43,{
+  cat:'Workflow Engine',badge:'#FF9900',
+  desc:'State machine for complex multi-step workflows. Map state for parallel processing. Wait for task token (human approval). Error catching with retries. Express (high-volume, 5min) vs Standard (audit, 1yr).',
+  why:'Replaces custom orchestration Lambda code. Visual debugging. Order-to-fulfillment: validate → reserve → charge → notify. Replaces ad-hoc SQS/SNS chaining for complex workflows.',
+  trap:'Express Workflows: async only, results via CloudWatch Logs ONLY. Standard: sync possible, full execution history, $0.025 per 1,000 transitions (expensive at very high volume). Choose based on duration AND auditability requirements.'}],
+
+['eks_batch','AWS Batch','Managed batch · Spot · array jobs',-14,2,2.5,C.compute,0.36,{
+  cat:'Batch Compute',badge:'#FF9900',
+  desc:'Managed batch job queue. Compute environments: Fargate, EC2 On-Demand, EC2 Spot. Array jobs for parallel processing. Priority-based scheduling. Job retry on spot interruption.',
+  why:'Large-scale genomics, financial risk calcs, ML training data prep, video transcoding. Spot saves 60–90% on embarrassingly parallel workloads. Fargate Batch for jobs that need scale-to-zero.',
+  trap:'AWS Batch on Fargate = no GPU. EC2-backed Batch for GPU (p4, g5 instances). Batch is NOT for low-latency request processing — it is for bulk scheduled computation.'}],
+
+['cognito','Cognito','Customer IdP · MFA · federation',-13,1.5,-2,C.stream,0.36,{
+  cat:'Customer Identity',badge:'#9B6FFF',
+  desc:'User Pools: sign-up/sign-in/MFA/passwordless/federation (Google, Apple, SAML/OIDC). Identity Pools: STS temp creds for direct AWS resource access. Custom triggers via Lambda.',
+  why:'Handles auth for external customers without custom OAuth2 code. OIDC-compliant JWT tokens verified at API Gateway without Lambda authorizer.',
+  trap:'Cognito is for EXTERNAL CUSTOMERS, not employees. Employees use IAM Identity Center. Cognito User Pool tokens expire in 1 hour — refresh tokens needed for persistent sessions. NOT for machine auth.'}],
+
+['ssm','Systems Manager','Session · Patch · Automation · Fleet',-16,3.5,-2,C.compute,0.42,{
+  cat:'Operational Management',badge:'#FF9900',
+  desc:'Session Manager: shell to EC2/ECS without bastion (no port 22, logged to CloudTrail). Patch Manager: automated patching with baselines + maintenance windows. SSM Automation: multi-step runbooks. Parameter Store: config + SecureString.',
+  why:'Session Manager eliminates bastions entirely — zero inbound ports, full audit trail, works for private instances. Patch Manager enforces patching compliance across fleet. Automation runbooks for DR procedures.',
+  trap:'SSM Parameter Store vs Secrets Manager: Parameter Store SecureString = no auto-rotation, free tier for standard. Secrets Manager = auto-rotation Lambda, $0.40/secret/month, cross-region replicas. "Auto-rotate DB credentials" = Secrets Manager, not Parameter Store.'}],
+
+['ecs_west','ECS Fargate DR','Warm standby 20%',10,2,0,C.container,0.43,{
+  cat:'Containers — DR',badge:'#00CC88',
+  desc:'ECS cluster in us-west-2 at 20% capacity. Identical task definitions. Same ECR images (via ECR cross-region replication). Scales to 100% in < 5 min on failover.',
+  why:'Warm Standby: base capacity proves scale-up works. DR drills quarterly via AWS FIS validate actual RTO.',
+  trap:'ECR images MUST be pre-replicated to the DR region. Without image replication, ECS scale-up fails at task launch. Also: if Secrets Manager secrets are not replicated, tasks fail to start. Check all dependencies, not just compute capacity.'}],
+
+// ── MIDDLEWARE ─────────────────────────────────────────────────
+['secrets_mgr','Secrets Manager','Auto-rotate · replica · audit',-4,0.2,0,C.middleware,0.45,{
+  cat:'Secrets & Credential Store',badge:'#FFB559',
+  desc:'Stores and auto-rotates DB credentials (built-in rotation for Aurora, RDS, Redshift, DocumentDB). Cross-region replica secrets. Resource policy for cross-account access. Full CloudTrail audit.',
+  why:'ECS task roles access Secrets Manager at startup to fetch DB credentials — no hardcoded passwords. Rotation Lambda silently rotates password, updates secret, no app change needed.',
+  trap:'Secrets Manager vs Parameter Store: use Secrets Manager when you need rotation. Use Parameter Store for non-rotating config values (cheaper). Rotation Lambda must have VPC access if the DB is in a private subnet. Multi-region secret replication adds ~$0.40/month per replica region.'}],
+
+['rds_proxy','RDS Proxy','Connection pool · IAM auth · failover',-8,0.2,1,C.middleware,0.43,{
+  cat:'Database Proxy',badge:'#FFB559',
+  desc:'Connection pooler between ECS/Lambda and Aurora/RDS. Multiplexes hundreds of app connections into a small pool of long-lived DB connections. IAM auth to proxy. Reduces failover reconnect time from 30s to < 10s.',
+  why:'Lambda functions create new connections per invocation — at scale this exhausts the DB connection limit instantly. RDS Proxy absorbs connection storms. Also speeds up Aurora failover: proxy absorbs reconnects, app sees < 10s disruption.',
+  trap:'RDS Proxy requires Secrets Manager for credentials — no plain passwords. IAM auth to the proxy uses a token that expires in 15 min. Lambda functions must refresh the IAM auth token periodically, not just at cold start.'}],
+
+['drs','Elastic DR (DRS)','Block replication · ongoing DR drills',-1,0.2,2.5,C.middleware,0.43,{
+  cat:'Disaster Recovery Agent',badge:'#FFB559',
+  desc:'Installs agent on source servers (any x86 Linux/Windows). Continuously replicates block storage to staging EC2 in target region. Recovery instances launched in minutes from latest replicated state.',
+  why:'Provides ongoing DR for on-prem servers without manual backup/restore. Quarterly DR drills via isolated recovery test (does NOT impact source). RPO seconds to minutes.',
+  trap:'DRS replicates x86 OS blocks only. Cannot replicate z/OS mainframe. Cannot replicate Oracle RAC shared disk cluster (each node replicates independently but the cluster is not crash-consistent across nodes). For Oracle PITR, DRS block replication is NOT sufficient — need Oracle RMAN log shipping alongside.'}],
+
+['mgn','App Migration (MGN)','One-time cutover · decommission',1.5,0.2,2.5,C.middleware,0.43,{
+  cat:'Migration Agent',badge:'#FFB559',
+  desc:'Same block replication as DRS but with different lifecycle: replicate → test → cutover → decommission source. Used for one-time migration, not ongoing DR.',
+  why:'Fastest migration path for x86 servers without OS change. Cutover takes minutes. Source server is then decommissioned.',
+  trap:'MGN vs DRS: same tech, different lifecycle. MGN = migrate and decommission source. DRS = keep source running, use AWS as DR target. On the exam: "migrate and decommission the on-prem server" = MGN. "Keep on-prem and add AWS as DR" = DRS.'}],
+
+// ── STREAMING ──────────────────────────────────────────────────
+['eventbridge','EventBridge','Event bus · schema · archive · replay',-2,-0.5,0,C.stream,0.68,{
+  cat:'Event Bus Core',badge:'#9B6FFF',
+  desc:'Custom event bus with JSON content-based filtering. Schema registry auto-discovers event shapes. Archive events for replay. Partner integrations: Salesforce, Zendesk, Datadog, Auth0. EventBridge Pipes for source→transform→target.',
+  why:'Decouples ALL producers from ALL consumers. One publish fans to SQS, MSK, Kinesis, Lambda, Step Functions, cross-region bus simultaneously. Schema registry enforces contracts between teams.',
+  trap:'EventBridge is at-least-once. For exactly-once, combine with SQS FIFO (deduplication ID). EventBridge Pipes add per-event cost — only use when you need enrichment or filtering between source and target. Direct EventBridge rules to SQS/Lambda are cheaper for simple routing.'}],
+
+['sqs','SQS FIFO','Ordered · exactly-once · DLQ',-9,-1,2,C.queue,0.5,{
+  cat:'Message Queue',badge:'#FFE066',
+  desc:'FIFO with per-message-group ordering, 5-min deduplication window (exactly-once). Dead-letter queue for poison messages. Long-polling saves cost. 3,000 TPS per queue.',
+  why:'Order processing FIFO within order group. DLQ captures failures without data loss. EventBridge → SQS FIFO → Lambda is the at-least-once-to-exactly-once conversion pattern.',
+  trap:'SQS FIFO: 3,000 TPS per queue (3,000 message groups × 1 TPS or 300 msg/s with batching). Exceeding this = throttling. For high-volume ordered data, use Kinesis shards. Standard SQS = near-unlimited TPS, no ordering.'}],
+
+['sns','SNS','Fan-out · filter · cross-region',-5,-1.5,-2,C.queue,0.4,{
+  cat:'Pub/Sub',badge:'#FFE066',
+  desc:'Topic fan-out to SQS, Lambda, HTTP/S, email, SMS, mobile push, Firehose. Message attribute filtering. Cross-region delivery. FIFO topics for ordered fan-out.',
+  why:'Broadcast to multiple SQS queues simultaneously. Notification dispatch: mobile push, email, SMS from one topic publish.',
+  trap:'SNS filter policies match MESSAGE ATTRIBUTES only, not JSON body. If you need to filter on body content (e.g. "route only orders over $1000"), use EventBridge instead. SNS → SQS fan-out is the standard broadcast pattern.'}],
+
+['msk','MSK (Kafka)','Kafka-compatible · MM2 · Connect',3,-1,4,C.stream,0.6,{
+  cat:'Managed Kafka',badge:'#9B6FFF',
+  desc:'Managed Kafka with TLS, IAM auth, VPC isolation. MSK Connect for source/sink connectors (JDBC, S3, Elasticsearch). MSK Replicator (MirrorMaker2) for cross-region replication. MSK Serverless for variable workloads.',
+  why:'Required when existing Kafka producers cannot change API. Kafka Connect JDBC sink for DB replication. Kafka Streams for stateful stream processing. Avro + Confluent Schema Registry.',
+  trap:'"Existing Kafka producers cannot be modified" = MSK is the ONLY answer. Kinesis is NOT Kafka-API-compatible. MSK Serverless does not support all Kafka configurations — verify before using in migration scenarios.'}],
+
+['kinesis_ds','Kinesis Streams','AWS shards · replay · EFO',6,-1,1,C.stream,0.5,{
+  cat:'Data Streams',badge:'#9B6FFF',
+  desc:'AWS-native ordered shards. 1MB/s write, 2MB/s read per shard. Enhanced Fan-Out: dedicated 2MB/s per consumer. Replay from any timestamp (up to 365d). Native Lambda event source mapping.',
+  why:'AWS-native ordering without Kafka complexity. Multiple consumers read independently. Enhanced Fan-Out enables parallel consumption without competing. Kinesis → Lambda → DDB for real-time enrichment.',
+  trap:'Kinesis is at-least-once. For exactly-once semantics, use MSK with Kafka idempotent producer. Kinesis EFO (Enhanced Fan-Out) charges additional per-consumer shard-hour on top of standard shard-hours.'}],
+
+['firehose','Kinesis Firehose','Buffer · Parquet · deliver',9,-0.5,-1,C.stream,0.45,{
+  cat:'Data Delivery',badge:'#9B6FFF',
+  desc:'Near-real-time delivery to S3, Redshift, OpenSearch, Splunk, custom HTTPS. Lambda transform inline. Buffering: 60s or 1MB minimum. Auto-partitioning (year/month/day), Parquet/ORC conversion, GZIP.',
+  why:'Zero-code delivery from Kinesis/MSK/EventBridge to S3 data lake. Parquet conversion reduces Athena scan cost by 70%. Auto-partitioning eliminates manual partition management.',
+  trap:'Firehose minimum buffer is 60 SECONDS or 1MB. This is NOT real-time — minimum latency is 60s. For sub-second delivery, write directly from Lambda or Kinesis consumer. Firehose is a one-way delivery pipe, not a queryable store.'}],
+
+['mq','Amazon MQ','JMS · AMQP · STOMP bridge',-13,-1.5,0,C.queue,0.35,{
+  cat:'Message Broker',badge:'#FFE066',
+  desc:'Managed ActiveMQ and RabbitMQ. JMS, AMQP 0-9-1, STOMP, OpenWire, MQTT. Drop-in replacement for on-prem brokers. Active-standby HA. Connects SAP/Java EE apps to AWS.',
+  why:'Required when migrating SAP or Java EE apps that use JMS or AMQP. Cannot change application protocol. Bridge from legacy protocol to EventBridge/SQS.',
+  trap:'Amazon MQ does NOT scale to millions TPS. It is an enterprise broker for < 100k msg/s. If legacy protocol is NOT strictly required, SQS/EventBridge is far cheaper and more scalable.'}],
+
+// ── DATA ───────────────────────────────────────────────────────
+['aurora_p','Aurora Global (P)','Writer · 6-way storage · zero-ETL',-11,-4,0,C.db,0.65,{
+  cat:'Relational DB — Primary Writer',badge:'#4D90FE',
+  desc:'Aurora PostgreSQL/MySQL. 6-way storage replication across 3 AZs. Up to 15 read replicas. Global Database ~1s lag to secondaries. Planned failover < 1 min. Serverless v2. Zero-ETL to Redshift.',
+  why:'Sub-35ms P99 intra-region. RPO ~1s cross-region. Planned failover < 1 min. Zero-ETL eliminates the Aurora→S3→Glue→Redshift pipeline for analytical queries.',
+  trap:'Aurora Global has ONE global writer. Write-forwarding from secondary adds ~100ms cross-region hop. For multi-active writes, use DynamoDB Global Tables. Aurora Global RPO is ~1s, NOT zero. Unplanned failover (region outage) takes ~5 min for detach-and-promote.'}],
+
+['dynamo_east','DynamoDB GT (E)','Multi-active · LWW · Streams',-7,-4,2,C.db,0.55,{
+  cat:'NoSQL — Global Tables',badge:'#4D90FE',
+  desc:'Multi-active Global Tables (LWW). On-demand or provisioned. DAX for microsecond reads. DynamoDB Streams for CDC → Lambda → OpenSearch. Point-in-time recovery (PITR). Conditional writes for optimistic locking.',
+  why:'Session state, cart, preferences — multi-active global writes, RPO ~0, RTO ~0. Scales to any throughput without sharding or connection management.',
+  trap:'GT replicates ALL data to ALL replicas. EU PII in a GT table with a US replica = GDPR violation. Separate non-GT tables per region for regulated PII. Item limit: 400KB hard. DDB Streams Lambda fires per-REPLICA — 3 replicas = Lambda fires 3× per write.'}],
+
+['elasticache','ElastiCache Redis','Cache · Global Datastore · sub-ms',-4,-4,-1,C.storage,0.5,{
+  cat:'In-Memory Cache',badge:'#FFB559',
+  desc:'Managed Redis 7 with Multi-AZ auto-failover. Global Datastore: async cross-region replica. Read-through/write-through/cache-aside patterns. Pub/Sub for lightweight signaling.',
+  why:'Sub-ms cache reads reduce Aurora load 60–80% for read-heavy workloads. Cache-aside pattern: ECS checks cache first, on miss queries Aurora and writes back to cache.',
+  trap:'ElastiCache Redis is a CACHE — data loss on failure is acceptable by design. If loss is NOT acceptable, use MemoryDB for Redis (Redis API + transaction log durability). They look the same from code but have fundamentally different durability guarantees.'}],
+
+['s3_east','S3 us-east-1','MRAP · MRK · Object Lock',-8,-4.5,-3.5,C.storage,0.5,{
+  cat:'Object Storage — Primary',badge:'#FFB559',
+  desc:'MRAP for automatic routing to nearest bucket. SSE-KMS with Multi-Region Key. Object Lock Compliance for WORM. Versioning. Event notifications to EventBridge. Lifecycle rules.',
+  why:'Durable object storage for assets, model artifacts, Lambda packages. MRAP simplifies cross-region access pattern. Object Lock for tamper-proof audit logs.',
+  trap:'SSE-KMS with single-region CMK BLOCKS CRR — destination cannot decrypt. Use Multi-Region Keys (MRK). S3 Replication Time Control (S3-RTC) provides 15-min SLA for 99.99% of objects — standard CRR has no SLA.'}],
+
+['opensearch','OpenSearch','Full-text · CCR · dashboards',-2,-3.5,3.5,C.db,0.4,{
+  cat:'Search & Analytics',badge:'#4D90FE',
+  desc:'Managed OpenSearch. Cross-cluster replication (CCR) to DR region. Full-text product search. Log analytics (ELK replacement). Real-time indexing via DDB Streams → Lambda → OpenSearch.',
+  why:'DynamoDB and Aurora cannot do full-text search. OpenSearch fills the gap. CCR provides DR at the search index level.',
+  trap:'OpenSearch Serverless has different API semantics vs provisioned — some queries behave differently. CCR is async: RPO > 0. Use a dedicated Lambda to fan DDB Stream changes to OpenSearch to avoid tight coupling.'}],
+
+['aurora_s','Aurora Global (S)','Secondary · promote on failover',11,-4,0,C.db,0.5,{
+  cat:'Relational DB — DR Secondary',badge:'#4D90FE',
+  desc:'Aurora Global secondary in us-west-2. Read-only replicas receiving ~1s lag storage replication. Promoted to writer on failover. Serves read traffic in normal operation.',
+  why:'RPO ~1s for relational data cross-region. Reads in DR region during normal operation reduce cross-region data transfer costs.',
+  trap:'Detach-and-promote on UNPLANNED regional failure takes ~5 min. DNS update for connection strings: 30–60s. Total RTO for unplanned Aurora failover: 6–8 min minimum. Do not promise sub-5-min RTO with Aurora Global unless using planned failover drill.'}],
+
+['dynamo_west','DynamoDB GT (W)','Multi-active replica west',7,-4,2,C.db,0.4,{
+  cat:'NoSQL — Active DR Replica',badge:'#4D90FE',
+  desc:'DDB Global Tables replica in us-west-2. Fully active — accepts writes natively. Replicates back to east replica. LWW conflict resolution.',
+  why:'True multi-active: writes to west are native, not forwarded. RPO ~seconds, RTO ~0 for DDB data.',
+  trap:'Conditional writes + LWW: concurrent writes to the same item from east and west = one is silently lost. Design for idempotent operations or use optimistic locking with version attributes.'}],
+
+['s3_west','S3 us-west-2','CRR · same MRK · S3-RTC',7,-4.5,-2.5,C.storage,0.4,{
+  cat:'Object Storage — DR',badge:'#FFB559',
+  desc:'CRR destination from us-east-1. Same MRK for seamless decryption. S3-RTC provides 15-min SLA for 99.99% of objects. Read-accessible by DR region ECS.',
+  why:'Data locality for DR ECS — avoids cross-region read latency on failover. S3-RTC gives a measurable RPO for objects.',
+  trap:'Standard CRR has NO SLA. Average is minutes but can be hours for large objects. Enable S3-RTC (+15% cost) when you need an actual RPO commitment for S3 objects.'}],
+
+// ── ANALYTICS ──────────────────────────────────────────────────
+['s3_lake','S3 Data Lake','Partitioned · Parquet · governed',0,-7.5,0,C.storage,0.65,{
+  cat:'Data Lake',badge:'#FFB559',
+  desc:'Central S3 data lake partitioned by year/month/day. Parquet/ORC format. Lake Formation row/column-level access control. Multiple consumers: Athena, Redshift Spectrum, Glue, EMR, SageMaker.',
+  why:'Cheapest durable storage. Query in-place with Athena. Lake Formation prevents unauthorized data access. Single source of truth for all analytics.',
+  trap:'Without partitioning and columnar format, Athena scans full datasets = expensive. Always enforce partition pruning in WHERE clauses. Lake Formation is required for fine-grained governance — without it, any IAM user with S3 access can read all data.'}],
+
+['glue','Glue ETL','Catalog · Spark jobs · DataBrew',-4,-7.5,2,C.analytics,0.5,{
+  cat:'ETL Service',badge:'#FF6B35',
+  desc:'Glue Data Catalog (Hive metastore shared by Athena, Redshift, EMR). Spark ETL jobs. DataBrew no-code. Crawlers auto-discover schemas. Glue Studio visual editor.',
+  why:'CDC deduplication, format conversion, schema evolution. Zero-ETL from Aurora to Redshift replaces Glue for transactional data.',
+  trap:'Glue jobs: 10-minute minimum billing per job run. For sub-minute lightweight transforms, use Lambda. Glue is batch (minutes to hours duration). Glue Streaming wraps Spark Streaming — requires a running cluster (not serverless like Kinesis Analytics).'}],
+
+['redshift','Redshift RA3','Columnar · Spectrum · zero-ETL',-7,-7.5,-1,C.db,0.55,{
+  cat:'Cloud Data Warehouse',badge:'#4D90FE',
+  desc:'RA3: Managed Storage (compute/storage separated). AQUA accelerated queries. Spectrum for S3 in-place queries. Federated query to Aurora/RDS. Zero-ETL from Aurora. Auto-scaling concurrency with concurrency scaling.',
+  why:'BI reporting, complex aggregations on TB+ datasets. Zero-ETL from Aurora for near-real-time analytics without pipeline latency.',
+  trap:'Redshift is columnar — NOT for OLTP random row access. Row/column-level security requires Spectrum + Lake Formation. Zero-ETL requires Aurora MySQL 3.05+ or Aurora PostgreSQL 15.4+ — version mismatch = feature unavailable.'}],
+
+['athena','Athena','Serverless SQL · $5/TB · federated',3,-7,-1,C.analytics,0.45,{
+  cat:'Serverless Query Engine',badge:'#FF6B35',
+  desc:'SQL on S3 via Glue Catalog. Federated queries to DDB, RDS, Redshift, JDBC. Athena for Spark. $5/TB scanned. Columnar format + partitioning reduces cost 90%.',
+  why:'Ad-hoc queries without warehouse cluster. Zero idle cost. Finance/legal/ops teams query directly.',
+  trap:'No partitioning + CSV format = expensive full scans. Always partition + use Parquet. Athena S3 tables are immutable — cannot UPDATE/DELETE rows. For transactional analytics, use Redshift.'}],
+
+['sagemaker','SageMaker','ML pipelines · FS · registry · endpoint',8,-6.5,3,C.analytics,0.4,{
+  cat:'ML Platform',badge:'#FF6B35',
+  desc:'Feature Store (online DDB-backed + offline S3-backed), Pipelines (train→eval→register), Model Registry, managed Endpoints. Kinesis → SageMaker for real-time inference.',
+  why:'Feature Store eliminates training/serving skew. Pipelines automate MLOps. Endpoints scale model serving.',
+  trap:'Online Feature Store (DDB-backed) for sub-ms reads. Offline (S3-backed) for batch training. Do not use online store for batch — expensive. Cold start on non-Provisioned endpoints adds latency.'}],
+
+// ── ON-PREMISES ────────────────────────────────────────────────
+['dc','On-Prem DC','Primary datacenter',-15,-10,0,C.hybrid,0.55,{
+  cat:'On-Premises Datacenter',badge:'#8C90A4',
+  desc:'Enterprise DC with z/OS mainframe, SAP ERP, Oracle RAC, Windows apps. Connected via DX Max Resilience (2 locations × 2 connections = 99.99% SLA). VPN as tertiary failover.',
+  why:'Not all workloads migrate at once. DRS provides ongoing DR for x86 servers. MGN provides migration path.',
+  trap:'Single DX connection = 99.9% SLA (one location failure = outage). For 99.99%, MUST have 2 locations × 2 connections (Max Resilience). VPN backup is lower bandwidth and higher latency — not equivalent to DX.'}],
+
+['mainframe','Mainframe z/OS','COBOL batch · DB2 · CICS',-18,-10,-2,C.hybrid,0.4,{
+  cat:'Legacy Mainframe',badge:'#8C90A4',
+  desc:'z/OS running COBOL batch and CICS online transactions. DB2 z/OS as backend. MQ Series for messaging.',
+  why:'Cannot use MGN/DRS — z/OS is not x86. Must use AWS Mainframe Modernization: Micro Focus (replatform, keep COBOL) or Blu Age (refactor, transpile to Java).',
+  trap:'MGN and DRS ONLY work for x86 Linux/Windows. Mainframe requires Mainframe Modernization service. Micro Focus = minimal recode, keep COBOL binaries. Blu Age = transpile to Java (extensive testing required, 12–18 months for large systems).'}],
+
+['sap_erp','SAP ERP','SAP-certified EC2 · HSR · HANA',-15.5,-10.5,2,C.hybrid,0.4,{
+  cat:'SAP Workload',badge:'#8C90A4',
+  desc:'SAP on SAP-certified EC2 (u-/x1e/High Memory families). HANA System Replication (HSR) for HA. AWS Launch Wizard for SAP automates deployment.',
+  why:'SAP certifies specific EC2 families for HANA production. Dedicated Hosts for licensing compliance.',
+  trap:'Standard EC2 NOT certified for HANA production. RDS is NOT certified by SAP for any production workload. SAP does not support Aurora or any managed AWS database.'}],
+
+['oracle_op','Oracle 19c RAC','RAC · Data Guard · DMS target',-13.5,-10.5,-2,C.hybrid,0.4,{
+  cat:'Legacy Oracle Database',badge:'#8C90A4',
+  desc:'Oracle 19c with RAC for connection pooling. Active Data Guard for HA replication. Migration target: SCT + DMS to Aurora PostgreSQL.',
+  why:'RAC provides DB-side connection multiplexing. SCT converts PL/SQL; DMS handles initial load + CDC.',
+  trap:'Oracle RAC NOT supported on RDS, RDS Custom, or any managed AWS service. EC2 with shared storage (io2 Block Express or FSx ONTAP) is the only AWS option for RAC. RDS Custom for Oracle = OS access, but no RAC.'}],
+
+['dx_gw','DX Gateway','Max Resilience · 99.99% SLA',-11,-9,1,C.net,0.5,{
+  cat:'Direct Connect Gateway',badge:'#00D4FF',
+  desc:'Aggregates 2 locations × 2 connections (Max Resilience = 99.99% SLA). VPN as additional backup. Transit VIF to TGW for multi-VPC access.',
+  why:'Dedicated bandwidth, consistent sub-10ms latency. All on-prem to AWS traffic (Oracle CDC, SAP calls, file transfers) flows privately.',
+  trap:'DX resilience tiers: No Resilience (1 conn) = no SLA. High (2 conn, 1 location) = 99.9%. Max (2 locations, 2 conn each) = 99.99%. The exam always tests this when 99.99% hybrid SLA is required.'}],
+
+['tgw','Transit Gateway','Hub-and-spoke · route segments',-8.5,-8.5,0,C.net,0.5,{
+  cat:'Network Hub',badge:'#00D4FF',
+  desc:'Hub for all VPCs (workload, egress, ingress, shared services) and DX attachment. Route tables enforce prod/non-prod/security segmentation. TGW peering for cross-region.',
+  why:'Scales to 5,000 VPC attachments. Route table isolation without complex NACLs.',
+  trap:'TGW is regional. For multi-region global policy-as-code, use Cloud WAN. TGW inter-region peering requires manual route table management on both sides.'}],
+
+['datasync','DataSync','Bulk transfer · agent · schedule',-9,-9,3,C.hybrid,0.38,{
+  cat:'File Transfer Service',badge:'#8C90A4',
+  desc:'Scheduled or on-demand transfer from on-prem NFS/SMB/HDFS to S3/EFS/FSx. Agent on-prem, managed endpoint in AWS. Parallel streams, encryption in transit, checksums.',
+  why:'Initial bulk data migration from on-prem NAS to S3. Ongoing sync for archive data. Uses DX bandwidth efficiently via parallel transfer streams.',
+  trap:'DataSync is NOT real-time replication. It runs on a schedule (minimum 1 hour interval). For live cache-to-cloud, use Storage Gateway File mode instead. For NetApp → FSx ONTAP, SnapMirror is better than DataSync.'}],
+
+['storage_gw','Storage Gateway','File · Volume · Tape hybrid',-12,-9,2.5,C.hybrid,0.38,{
+  cat:'Hybrid Storage Bridge',badge:'#8C90A4',
+  desc:'File Gateway (NFS/SMB → S3 cache), Volume Gateway cached (local cache + S3 backing), Volume Gateway stored (full on-prem + async S3), Tape Gateway (VTL → S3 Glacier).',
+  why:'Extends on-prem apps to S3 without code changes. File Gateway: legacy apps write NFS/SMB, data lands in S3. Tape Gateway: replace physical tape library with virtual tapes to Glacier.',
+  trap:'File Gateway s3 endpoint: on-prem apps see an NFS mount, but data is in S3. The local cache stores recent/frequent files — cache size matters for performance. Gateway is a VM running on-prem or EC2 — it can fail. Use multi-AZ storage for the S3 bucket.'}],
+
+// ── SECURITY FABRIC ────────────────────────────────────────────
+['guardduty','GuardDuty','ML threat detection · org-wide',15,3,0,C.security,0.4,{
+  cat:'Threat Detection',badge:'#FF4040',
+  desc:'ML-based detection on CloudTrail, VPC Flow Logs, DNS, S3, EKS audit, RDS login, Lambda, Malware Protection. Delegated admin in Audit account. Findings to Security Hub and EventBridge.',
+  why:'Always-on, zero performance impact. Detects crypto mining, credential exfil, data exfiltration, port scanning, compromised roles.',
+  trap:'GuardDuty is per-region — must be enabled in ALL regions including unused ones (attackers use quiet regions). Use delegated admin to enable org-wide. GuardDuty does NOT block traffic — it detects and alerts. WAF/NACLs do blocking.'}],
+
+['security_hub','Security Hub','CSPM · aggregate · standards',15,1,0,C.security,0.4,{
+  cat:'Security Posture',badge:'#FF4040',
+  desc:'Aggregates: GuardDuty, Macie, Inspector, IAM Access Analyzer, Config. Standards: CIS, FSBP, PCI-DSS, NIST. Cross-region aggregation. Automated EventBridge remediation.',
+  why:'Single pane of glass across all accounts. Automated remediation: Security Hub finding → EventBridge → Lambda → fix.',
+  trap:'Security Hub aggregates findings but does NOT detect threats — GuardDuty does that. Both must be enabled. Security Hub cross-region aggregation needs explicit configuration in each region.'}],
+
+['kms','KMS (MRK)','CMK · Multi-Region · FIPS L2',15,-1.5,0,C.security,0.35,{
+  cat:'Key Management',badge:'#FF4040',
+  desc:'CMK for all encryption at rest: Aurora, DDB, S3, EBS, ElastiCache, Secrets Manager. Multi-Region Keys (MRK): same key material across regions (mrk- prefix). External key store for CloudHSM backing.',
+  why:'MRK is REQUIRED for SSE-KMS CRR — single-region CMK cannot decrypt in another region. Automatic key rotation (annual). Key policies for cross-account access.',
+  trap:'KMS standard = FIPS 140-2 Level 2 (software HSM). For Level 3 (physical tamper evidence) = CloudHSM as KMS external key store. "FIPS 140-2 Level 3" on exam = CloudHSM, not KMS. MRK vs single-region CMK for CRR is the most tested KMS scenario.'}],
+
+['cloudtrail','CloudTrail Org','Org trail · Object Lock · CRR',14,-3.5,0,C.security,0.35,{
+  cat:'Audit Logging',badge:'#FF4040',
+  desc:'Org trail: ALL member account API calls to Log Archive S3 (Object Lock Compliance, 7yr). CRR to secondary region. CloudTrail Insights for anomalous API patterns.',
+  why:'Member accounts cannot stop or delete org trail. Tamper-proof. Cross-account vault is ransomware-proof. Foundation for all compliance frameworks.',
+  trap:'Data events (S3 GetObject/PutObject, Lambda Invoke) are NOT enabled by default. Must opt-in per resource type — adds cost. Management events are always captured (free up to 1 trail per region).'}],
+
+['macie','Macie','S3 PII · ML discovery · GDPR',16,-3,2.5,C.security,0.38,{
+  cat:'Data Discovery',badge:'#FF4040',
+  desc:'ML-based PII and sensitive data discovery in S3 objects. Scans object content (not metadata). Findings to Security Hub. GDPR and HIPAA data inventory use case.',
+  why:'Identifies which S3 buckets contain PII so data residency controls can be applied. Required for GDPR data mapping and HIPAA data inventory.',
+  trap:'Macie scans object CONTENT, not metadata. GuardDuty monitors S3 API ACTIVITY (unusual access patterns). They are complementary. Macie costs per GB scanned — exclude large binary/media buckets to control cost.'}],
+
+['inspector','Inspector v2','ECR scan · EC2 · Lambda · CVE',16,3,2.5,C.security,0.38,{
+  cat:'Vulnerability Scanner',badge:'#FF4040',
+  desc:'Continuous CVE scanning for: ECR container images (on push and continuously), EC2 instances (OS packages), Lambda functions (code dependencies). Findings to Security Hub.',
+  why:'Catches known vulnerabilities before deployment (ECR on-push scan) and after (continuous post-deployment scan). Critical for PCI-DSS and SOC 2 vulnerability management requirements.',
+  trap:'Inspector v2 is continuous, Inspector v1 was on-demand. Inspector v2 needs AWS SSM Agent on EC2 for OS-level scanning. ECR scanning via Inspector is separate from ECR basic scan — enable Inspector for deeper CVE data.'}],
+
+['detective','Amazon Detective','Graph investigation · breach trace',16,5,2.5,C.security,0.36,{
+  cat:'Security Investigation',badge:'#FF4040',
+  desc:'Builds a graph of relationships between entities (IAM, IP, EC2, S3) from CloudTrail, VPC Flow Logs, GuardDuty findings. Investigates "what happened after this compromise" in minutes.',
+  why:'When GuardDuty fires an alert, Detective lets you click through the finding to see the full activity graph: what other IPs, resources, and accounts were touched.',
+  trap:'Detective is for INVESTIGATION after detection. GuardDuty is for DETECTION. Security Hub is for AGGREGATION. Three different layers. Detective needs 2 weeks of data ingestion before the graph becomes useful.'}],
+
+['backup_vault','AWS Backup Vault','Cross-account · Vault Lock · WORM',16,-5,2.5,C.security,0.38,{
+  cat:'Backup & Recovery',badge:'#FF4040',
+  desc:'Centralized backup vault in Security OU (separate account). Vault Lock Compliance mode: WORM, cannot be deleted even by root until retention expires. Cross-region copy. Legal hold for litigation.',
+  why:'Ransomware protection: workload account compromise cannot delete a vault owned by a separate Security OU account. Object Lock equivalent for backup data.',
+  trap:'Vault Lock Compliance mode: once set, NOBODY can delete or shorten the retention period (including root, AWS Support). Test your retention periods before enabling Compliance mode. Governance mode allows changes with MFA — use for non-compliance scenarios.'}],
+
+// ── OBSERVABILITY PLANE (far left of scene, x=21-22) ───────────
+['cloudwatch','CloudWatch','Metrics · alarms · dashboards',22,4,0,C.observe,0.5,{
+  cat:'Metrics & Alerting',badge:'#5B9BFF',
+  desc:'Metrics from all AWS services and custom application metrics. Composite alarms (alarm-on-alarm). Anomaly detection (ML baseline, alarm on deviation). Container Insights. ServiceLens. Application Insights.',
+  why:'Central observability hub. Composite alarms eliminate alert storms (alert only when CPU AND error rate are both high). Anomaly detection better than static thresholds for variable traffic.',
+  trap:'Composite alarms: parent alarm fires only when ALL child alarms are in ALARM state (AND logic) or when ANY child is in ALARM (OR). Design composite alarms to reduce noise, not add it. CloudWatch agent needed for OS-level metrics — not installed by default.'}],
+
+['xray','X-Ray + ServiceLens','Distributed tracing · latency map',22,2,0,C.observe,0.45,{
+  cat:'Distributed Tracing',badge:'#5B9BFF',
+  desc:'End-to-end traces across Lambda@Edge → API GW → ECS → Aurora → DDB. ServiceLens integrates traces, metrics, logs into one view. Trace groups for SLA monitoring.',
+  why:'Identifies which microservice is the p99 latency contributor. Without tracing, a 200ms spike could be anywhere in a 15-service call chain.',
+  trap:'X-Ray sampling: by default samples 1 request/s + 5% of additional requests. For 100% trace capture, configure custom sampling rules (higher cost). X-Ray groups let you set alarms on specific trace paths — useful for SLA alerting.'}],
+
+['resilience_hub','Resilience Hub','RTO/RPO validate · FIS · Runbooks',22,0,0,C.observe,0.42,{
+  cat:'Resilience Assessment',badge:'#5B9BFF',
+  desc:'Continuously assesses application architecture against defined RTO/RPO objectives. Integrates with FIS (Fault Injection Service) for chaos experiments. Generates remediation runbooks.',
+  why:'Proves your architecture actually meets the claimed RTO/RPO. Identifies gaps before a real incident. FIS injects failures (stop EC2, kill Kinesis shard, block AZ) to validate recovery.',
+  trap:'Resilience Hub assesses the architecture description you define — if your CFN template or Terraform is wrong, the assessment is wrong. FIS experiments need gameDays to be useful; scheduling quarterly chaos drills is an operational process, not just a tool.'}],
+
+['cw_logs','CloudWatch Logs','Log groups · Insights · subscriptions',22,-2,0,C.observe,0.4,{
+  cat:'Log Aggregation',badge:'#5B9BFF',
+  desc:'Centralized logs from ECS (via FireLens/awslogs), Lambda, API GW, VPC Flow Logs. Logs Insights: SQL-like queries on log data. Subscription filters → Kinesis → OpenSearch for real-time log analytics.',
+  why:'Query application logs without S3/Athena complexity. Subscription filters stream logs to Kinesis for real-time SIEM. Log group metric filters create CloudWatch metrics from log patterns.',
+  trap:'CloudWatch Logs retention: UNLIMITED by default (expensive). Always set a retention policy (7d, 30d, 90d) based on compliance requirements. Logs Insights queries cost per GB scanned — same cost optimization principles as Athena apply.'}],
+
+['aws_config','AWS Config','Recorder · conformance packs · auto-remediate',22,-4,0,C.observe,0.4,{
+  cat:'Configuration Compliance',badge:'#5B9BFF',
+  desc:'Records ALL resource configuration changes. Managed rules: 350+ (ec2-no-public-ip, s3-bucket-ssl-only, iam-password-policy, etc). Conformance packs: PCI-DSS, CIS, HIPAA. Auto-remediation via SSM Automation.',
+  why:'Provides continuous compliance evidence for audits. Conformance packs generate dashboards for compliance scoring. Auto-remediation removes human intervention for common drift corrections.',
+  trap:'Config rules are DETECTIVE (detect drift after it happens), not PREVENTIVE (SCPs/RCPs prevent actions before they happen). Use SCPs to prevent, Config to detect and remediate. Config aggregator needed for org-wide view.'}],
+];
+
+// ═══════════════════════════════════════════════════════════════
+// EDGE DATA  [from, to, flowType, label]
+// ═══════════════════════════════════════════════════════════════
+const EDGES=[
+// REQUEST ───────────────────────────────────────────────────────
+['internet','route53','request','DNS query'],
+['internet','global_accel','request','anycast'],
+['route53','cloudfront','request','FQDN resolve'],
+['cloudfront','waf','request','L7 inspect'],
+['cloudfront','lambda_edge','request','origin req event'],
+['lambda_edge','alb_east','request','validated forward'],
+['global_accel','alb_east','request','primary endpoint'],
+['global_accel','alb_west','request','DR failover ~10s'],
+['alb_east','apigw_east','request','proxy pass'],
+['alb_east','appsync','request','GraphQL'],
+['apigw_east','ecs_east','request','ECS service'],
+['apigw_east','lambda_fn','request','lightweight fn'],
+['ecs_east','step_fn','request','orchestrate'],
+['ecs_east','cognito','request','verify JWT'],
+['ecs_east','elasticache','request','cache check'],
+['ecs_east','aurora_p','request','CRUD queries'],
+['ecs_east','dynamo_east','request','session/state'],
+['ecs_east','opensearch','request','search query'],
+['nat_gw','network_fw','request','egress traffic'],
+['network_fw','internet','request','inspected egress'],
+['ecs_east','nat_gw','request','0.0.0.0/0 via TGW'],
+
+// STREAMING ─────────────────────────────────────────────────────
+['ecs_east','eventbridge','stream','domain events'],
+['lambda_fn','eventbridge','stream','async result'],
+['eventbridge','sqs','stream','order queue FIFO'],
+['eventbridge','sns','stream','broadcast'],
+['eventbridge','msk','stream','event stream'],
+['eventbridge','kinesis_ds','stream','analytics ingest'],
+['sqs','lambda_fn','stream','consume FIFO'],
+['sns','lambda_fn','stream','notify'],
+['msk','kinesis_ds','stream','bridge stream'],
+['kinesis_ds','lambda_fn','stream','real-time enrich'],
+['kinesis_ds','firehose','stream','delivery pipe'],
+['kinesis_ds','sagemaker','stream','ML scoring'],
+['firehose','s3_east','stream','batch write 60s'],
+['dynamo_east','lambda_fn','stream','DDB Streams CDC'],
+['lambda_fn','opensearch','stream','real-time index'],
+['mq','eventbridge','stream','JMS bridge'],
+['sap_erp','mq','hybrid','JMS events'],
+
+// ANALYTICS ─────────────────────────────────────────────────────
+['s3_east','s3_lake','analytics','event copy'],
+['firehose','s3_lake','analytics','stream delivery'],
+['s3_lake','glue','analytics','crawl + ETL'],
+['glue','redshift','analytics','batch load'],
+['glue','athena','analytics','catalog'],
+['s3_lake','athena','analytics','ad-hoc SQL'],
+['redshift','s3_lake','analytics','Spectrum'],
+['aurora_p','redshift','analytics','zero-ETL'],
+['s3_lake','sagemaker','analytics','training data'],
+
+// DR ────────────────────────────────────────────────────────────
+['aurora_p','aurora_s','dr','~1s storage repl.'],
+['dynamo_east','dynamo_west','dr','GT multi-active'],
+['s3_east','s3_west','dr','CRR async'],
+['alb_west','ecs_west','dr','warm standby'],
+['ecs_west','aurora_s','dr','read secondary'],
+['ecs_west','dynamo_west','dr','session DR'],
+['opensearch','athena','dr','CCR log query'],
+['ecr','ecs_west','dr','image pull DR'],
+
+// HYBRID ────────────────────────────────────────────────────────
+['oracle_op','msk','hybrid','CDC via DG→Kafka'],
+['dc','dx_gw','hybrid','DX Max Resilience'],
+['dx_gw','tgw','hybrid','Transit VIF'],
+['tgw','ecs_east','hybrid','PrivateLink access'],
+['tgw','alb_east','hybrid','internal access'],
+['mainframe','dc','hybrid','MQ Series'],
+['datasync','s3_east','hybrid','bulk transfer'],
+['datasync','dc','hybrid','source agent'],
+['storage_gw','s3_east','hybrid','File GW cache'],
+['storage_gw','dc','hybrid','NFS/SMB share'],
+['drs','oracle_op','hybrid','block replication'],
+
+// IDENTITY ──────────────────────────────────────────────────────
+['dc','managed_ad','identity','forest trust sync'],
+['managed_ad','identity_center','identity','SCIM provision'],
+['identity_center','alb_east','identity','SAML/OIDC → console'],
+['identity_center','ecs_east','identity','assume role'],
+['roles_anywhere','ecs_east','identity','X.509 → STS creds'],
+['acm_pca','roles_anywhere','identity','cert issuance'],
+['cognito','identity_center','identity','external federation'],
+['ssm','ecs_east','identity','Session Manager'],
+
+// CI/CD ─────────────────────────────────────────────────────────
+['codepipeline','codebuild','cicd','trigger build'],
+['codebuild','ecr','cicd','push image'],
+['ecr','ecs_east','cicd','pull image deploy'],
+['codedeploy','ecs_east','cicd','blue/green deploy'],
+['codepipeline','codedeploy','cicd','deploy stage'],
+
+// MIDDLEWARE ────────────────────────────────────────────────────
+['ecs_east','secrets_mgr','middleware','fetch creds'],
+['lambda_fn','secrets_mgr','middleware','fetch creds'],
+['secrets_mgr','rds_proxy','middleware','DB password'],
+['rds_proxy','aurora_p','middleware','pooled conns'],
+['drs','ecs_east','middleware','recovery VPC'],
+['mgn','oracle_op','middleware','migration agent'],
+['mgn','aurora_p','middleware','migration target'],
+
+// OBSERVE ───────────────────────────────────────────────────────
+['ecs_east','cloudwatch','observe','metrics + logs'],
+['ecs_east','xray','observe','traces'],
+['lambda_fn','xray','observe','traces'],
+['apigw_east','xray','observe','traces'],
+['aurora_p','cloudwatch','observe','DB metrics'],
+['cloudwatch','resilience_hub','observe','RTO/RPO validate'],
+['aws_config','security_hub','observe','config findings'],
+['cloudwatch','cw_logs','observe','log groups'],
+['cw_logs','cloudwatch','observe','metric filters'],
+['resilience_hub','ecs_east','observe','FIS experiments'],
+
+// SECURITY ──────────────────────────────────────────────────────
+['macie','s3_east','security','PII scan'],
+['macie','security_hub','security','PII findings'],
+['inspector','ecr','security','image CVE scan'],
+['inspector','ecs_east','security','runtime vuln'],
+['inspector','security_hub','security','CVE findings'],
+['detective','guardduty','security','investigate alerts'],
+['backup_vault','aurora_p','security','backup'],
+['backup_vault','s3_east','security','backup'],
+['guardduty','security_hub','security','threat findings'],
+['cloudtrail','security_hub','security','audit findings'],
+['security_hub','eventbridge','security','auto-remediate'],
+['ssm','ecs_east','security','Patch Manager'],
+];
+
+
+// ═══════════════════════════════════════════════════════════════
+// THREE.JS SETUP
+// ═══════════════════════════════════════════════════════════════
+
+const canvas=document.getElementById('c');
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x04060f,.007);
+
+const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,300);
+
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0x04060f);
+
+// Lights
+scene.add(new THREE.AmbientLight(0x080b1a,3));
+[[-9,8,0,0x00D4FF,4,25],[-9,2,0,0xFF9900,3,22],[10,2,0,0x1F77B4,2,20],
+ [0,-1,0,0x9B6FFF,3,18],[-6,-5,0,0x4D90FE,2,18],[0,-7,0,0xFF6B35,2,18],
+ [-14,-10,0,0x8C90A4,1.5,14],[15,1,0,0xFF4040,2,20],[21,3,0,0xE040FB,2,18],
+ [22,0,0,0x5B9BFF,2,18],[-3,3.5,4.5,0x00FFAA,2,14]
+].forEach(([x,y,z,c,i,d])=>{
+  const l=new THREE.PointLight(c,i,d);
+  l.position.set(x,y,z);
+  scene.add(l);
+});
+
+// Stars
+(()=>{
+  const n=2800,pos=new Float32Array(n*3);
+  for(let i=0;i<n*3;i++) pos[i]=(Math.random()-.5)*250;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.04,transparent:true,opacity:.45})));
+})();
+
+// Platform planes
+[
+  [0,9,0,34,6,0x00D4FF],
+  [-9,7,-2.5,10,2,0xFF4040],
+  [-9,5.5,0,10,2.5,0xFF9900],[8.5,5.5,0,7,2.5,0x1F77B4],
+  [-4.5,3.8,4.5,12,2.2,0x00FFAA],
+  [-8.5,2,0,16,3.5,0x00CC88],[9.5,2,0,6,3.5,0x1F77B4],
+  [-4.5,2,-3,9,3.5,0x00CC88],
+  [-3.5,0.2,0,12,2,0xFFBD59],
+  [1,-.5,0,26,3.5,0x9B6FFF],
+  [-6,-4,0,14,3.5,0x4D90FE],[8,-4,0,10,3.5,0x1F77B4],
+  [-1,-7.5,0,22,3.5,0xFF6B35],
+  [-13.5,-10,0,12,3.5,0x8C90A4],
+  [15,1,0,5,13,0xFF4040],
+  [21,3.5,0,4,10,0xE040FB],
+  [22,1,0,4,10,0x5B9BFF],
+].forEach(([cx,cy,cz,w,h,col])=>{
+  const g=new THREE.PlaneGeometry(w,h);
+  const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.022,side:THREE.DoubleSide,depthWrite:false});
+  const mesh=new THREE.Mesh(g,m);
+  mesh.position.set(cx,cy,cz-.1);
+  scene.add(mesh);
+  const eg=new THREE.EdgesGeometry(new THREE.PlaneGeometry(w-.1,h-.1));
+  const el=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.1}));
+  el.position.copy(mesh.position);
+  scene.add(el);
+});
+
+// ═══════════════════════════════════════════════════════════════
+// NODE MESHES
+// ═══════════════════════════════════════════════════════════════
+
+const nodeMap={};
+const nodeMeshes=[];
+
+(()=>{
+  NODES.forEach(([id,label,sub,x,y,z,col,sz,info])=>{
+    const g=new THREE.SphereGeometry(sz,18,14);
+    const m=new THREE.MeshStandardMaterial({
+      color:col,emissive:col,emissiveIntensity:.38,metalness:.65,roughness:.28
+    });
+    const mesh=new THREE.Mesh(g,m);
+    mesh.position.set(x,y,z);
+    mesh.userData={id,label,sub,col,info};
+    scene.add(mesh);
+    nodeMeshes.push(mesh);
+
+    // Glow
+    const gg=new THREE.SphereGeometry(sz*2.1,10,8);
+    const gm=new THREE.MeshBasicMaterial({
+      color:col,transparent:true,opacity:.055,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide
+    });
+    scene.add(new THREE.Mesh(gg,gm));
+    const glowRef=scene.children[scene.children.length-1];
+    glowRef.position.copy(mesh.position);
+    mesh.userData.glow=glowRef;
+
+    // Ring
+    const rg=new THREE.TorusGeometry(sz*1.7,.025,5,28);
+    const ring=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({
+      color:col,transparent:true,opacity:.25
+    }));
+    ring.position.copy(mesh.position);
+    ring.rotation.x=Math.random()*Math.PI;
+    ring.userData.offset=Math.random()*Math.PI*2;
+    scene.add(ring);
+    mesh.userData.ring=ring;
+    mesh.userData.baseY=y;
+    mesh.userData.ringOffset=ring.userData.offset;
+
+    nodeMap[id]={id,label,sub,x,y,z,col,sz,info,mesh};
+  });
+})();
+
+// ═══════════════════════════════════════════════════════════════
+// EDGES + PARTICLE FLOW
+// ═══════════════════════════════════════════════════════════════
+
+const edgeLines=[];
+const pData=[];
+const PPE=4; // particles per edge
+let pGeo,pMat,pPoints;
+
+(()=>{
+  const allPos=[],allCol=[];
+  EDGES.forEach(([fid,tid,ft])=>{
+    const fn=nodeMap[fid],tn=nodeMap[tid];
+    if(!fn||!tn) return;
+    const col=FC[ft]||0xffffff;
+    const r=((col>>16)&0xFF)/255,g=((col>>8)&0xFF)/255,b=(col&0xFF)/255;
+    const pts=[new THREE.Vector3(fn.x,fn.y,fn.z),new THREE.Vector3(tn.x,tn.y,tn.z)];
+    const lg=new THREE.BufferGeometry().setFromPoints(pts);
+    const lm=new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.15,depthWrite:false});
+    const line=new THREE.Line(lg,lm);
+    scene.add(line);
+    edgeLines.push({line,ft,fid,tid});
+    for(let i=0;i<PPE;i++){
+      const t=i/PPE;
+      pData.push({
+        from:new THREE.Vector3(fn.x,fn.y,fn.z),
+        to:new THREE.Vector3(tn.x,tn.y,tn.z),
+        t,speed:.16+Math.random()*.22,ft,
+        idx:allPos.length/3
+      });
+      allPos.push(fn.x+(tn.x-fn.x)*t,fn.y+(tn.y-fn.y)*t,fn.z+(tn.z-fn.z)*t);
+      allCol.push(r,g,b);
+    }
+  });
+  pGeo=new THREE.BufferGeometry();
+  pGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(allPos),3));
+  pGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(allCol),3));
+  pMat=new THREE.PointsMaterial({size:.16,vertexColors:true,transparent:true,opacity:.88,blending:THREE.AdditiveBlending,depthWrite:false});
+  pPoints=new THREE.Points(pGeo,pMat);
+  scene.add(pPoints);
+})();
+
+// ═══════════════════════════════════════════════════════════════
+// LABEL SYSTEM — 2D HTML projected from 3D world positions
+// ═══════════════════════════════════════════════════════════════
+
+const lc=document.getElementById('lc');
+const lblEls={};
+let lblsOn=true;
+const _lp=new THREE.Vector3(); // reused each frame, avoids GC
+const _tanHalfFov=Math.tan(camera.fov*Math.PI/360);
+
+NODES.forEach(([id,label,,,,,col,sz])=>{
+  const div=document.createElement('div');
+  div.className='nl';
+  const dot=document.createElement('div');
+  dot.className='nl-dot';
+  dot.style.background='#'+col.toString(16).padStart(6,'0');
+  const span=document.createElement('span');
+  span.className='nl-text';
+  span.textContent=label;
+  div.appendChild(dot);
+  div.appendChild(span);
+  lc.appendChild(div);
+  lblEls[id]={el:div,span,sz};
+});
+
+window.toggleLabels=function(){
+  lblsOn=!lblsOn;
+  lc.style.display=lblsOn?'':'none';
+  const btn=document.getElementById('lbl-btn');
+  btn.textContent=lblsOn?'LABELS ●':'LABELS ○';
+  btn.classList.toggle('on',lblsOn);
+};
+// ═══════════════════════════════════════════════════════════════
+
+let cTheta=Math.PI*.15,cPhi=Math.PI*.38,cRadius=58;
+let tTheta=cTheta,tPhi=cPhi,tRadius=cRadius;
+// Orbit center — can be panned with right-drag or arrow keys
+const lookAt=new THREE.Vector3(0,-1,0);
+const targetLook=new THREE.Vector3(0,-1,0);
+const _INIT={theta:cTheta,phi:cPhi,r:58,lx:0,ly:-1,lz:0}; // for reset
+
+// Reusable vectors for panning (avoid GC)
+const _pfwd=new THREE.Vector3();
+const _prgt=new THREE.Vector3();
+const _pup =new THREE.Vector3();
+
+function applyCam(){
+  camera.position.set(
+    cRadius*Math.sin(cPhi)*Math.sin(cTheta)+lookAt.x,
+    cRadius*Math.cos(cPhi)+lookAt.y,
+    cRadius*Math.sin(cPhi)*Math.cos(cTheta)+lookAt.z
+  );
+  lookAt.lerp(targetLook,.1);
+  camera.lookAt(lookAt);
+}
+applyCam();
+
+// ── LEFT DRAG: orbit ──────────────────────────────────────────
+let dragging=false,lmx=0,lmy=0;
+canvas.addEventListener('mousedown',e=>{
+  if(e.button!==0)return;
+  dragging=true;lmx=e.clientX;lmy=e.clientY;
+  canvas.classList.add('drag');e.preventDefault();
+});
+window.addEventListener('mouseup',e=>{
+  if(e.button===0){dragging=false;canvas.classList.remove('drag');}
+});
+window.addEventListener('mousemove',e=>{
+  if(!dragging)return;
+  tTheta-=(e.clientX-lmx)*.007;
+  tPhi=Math.max(.08,Math.min(Math.PI*.88,tPhi+(e.clientY-lmy)*.007));
+  lmx=e.clientX;lmy=e.clientY;
+});
+
+// ── RIGHT DRAG: pan center ────────────────────────────────────
+let panning=false,pmx=0,pmy=0;
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('mousedown',e=>{
+  if(e.button!==2)return;
+  panning=true;pmx=e.clientX;pmy=e.clientY;
+  canvas.style.cursor='move';e.preventDefault();
+});
+window.addEventListener('mouseup',e=>{
+  if(e.button===2){panning=false;canvas.style.cursor=dragging?'grabbing':'grab';}
+});
+window.addEventListener('mousemove',e=>{
+  if(!panning)return;
+  const dx=e.clientX-pmx, dy=e.clientY-pmy;
+  pmx=e.clientX;pmy=e.clientY;
+  // pan in camera's local XY plane, scaled by zoom level
+  camera.getWorldDirection(_pfwd);
+  _prgt.crossVectors(_pfwd,camera.up).normalize();
+  _pup.crossVectors(_prgt,_pfwd);
+  const spd=cRadius*.0012;
+  targetLook.addScaledVector(_prgt,-dx*spd);
+  targetLook.addScaledVector(_pup, dy*spd);
+});
+
+// ── SCROLL: zoom ──────────────────────────────────────────────
+canvas.addEventListener('wheel',e=>{
+  tRadius=Math.max(14,Math.min(90,tRadius+e.deltaY*.08));
+},{passive:true});
+
+// ── TOUCH: orbit ─────────────────────────────────────────────
+let tx=0,ty=0;
+canvas.addEventListener('touchstart',e=>{dragging=true;tx=e.touches[0].clientX;ty=e.touches[0].clientY;});
+canvas.addEventListener('touchend',()=>dragging=false);
+canvas.addEventListener('touchmove',e=>{
+  if(!dragging||!e.touches[0])return;
+  tTheta-=(e.touches[0].clientX-tx)*.007;
+  tPhi=Math.max(.08,Math.min(Math.PI*.88,tPhi+(e.touches[0].clientY-ty)*.007));
+  tx=e.touches[0].clientX;ty=e.touches[0].clientY;
+});
+
+// ── KEYBOARD ──────────────────────────────────────────────────
+const keys={};
+window.addEventListener('keydown',e=>{
+  // prevent arrow/space page scroll
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))
+    e.preventDefault();
+  keys[e.key]=true;
+  // R = reset view to default
+  if(e.key==='r'||e.key==='R'){
+    tTheta=_INIT.theta;tPhi=_INIT.phi;tRadius=_INIT.r;
+    targetLook.set(_INIT.lx,_INIT.ly,_INIT.lz);
+  }
+  // Escape = deselect node
+  if(e.key==='Escape') selectNode(null);
+});
+window.addEventListener('keyup',e=>{keys[e.key]=false;});
+
+// ═══════════════════════════════════════════════════════════════
+// HOVER + CLICK
+// ═══════════════════════════════════════════════════════════════
+
+const ray=new THREE.Raycaster();
+const mpos=new THREE.Vector2();
+let hovered=null,selected=null,activeFlow='all';
+
+const tip=document.getElementById('tip');
+
+window.addEventListener('mousemove',e=>{
+  if(dragging)return;
+  mpos.set((e.clientX/innerWidth)*2-1,-(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(mpos,camera);
+  const hits=ray.intersectObjects(nodeMeshes);
+  if(hits.length){
+    const m=hits[0].object,id=m.userData.id;
+    if(id!==hovered){
+      if(hovered&&hovered!==selected){const o=nodeMap[hovered];if(o){o.mesh.material.emissiveIntensity=.38;o.mesh.scale.setScalar(1);}}
+      hovered=id;
+      if(id!==selected){m.material.emissiveIntensity=1.1;m.scale.setScalar(1.18);}
+    }
+    document.getElementById('tip-name').textContent=m.userData.label;
+    document.getElementById('tip-sub').textContent=m.userData.sub;
+    tip.style.left=(e.clientX+16)+'px';
+    tip.style.top=(e.clientY-8)+'px';
+    tip.classList.add('show');
+    canvas.style.cursor='pointer';
+  } else {
+    if(hovered&&hovered!==selected){const o=nodeMap[hovered];if(o){o.mesh.material.emissiveIntensity=.38;o.mesh.scale.setScalar(1);}}
+    hovered=null;tip.classList.remove('show');canvas.style.cursor='grab';
+  }
+});
+
+canvas.addEventListener('click',e=>{
+  mpos.set((e.clientX/innerWidth)*2-1,-(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(mpos,camera);
+  const hits=ray.intersectObjects(nodeMeshes);
+  selectNode(hits.length?hits[0].object.userData.id:null);
+});
+
+function hexStr(h){'#'+('000000'+h.toString(16)).slice(-6)}
+const h2s=h=>'#'+h.toString(16).padStart(6,'0');
+
+window.selectNode=function(id){
+  if(selected&&nodeMap[selected]){
+    const o=nodeMap[selected];
+    o.mesh.material.emissiveIntensity=.38;o.mesh.scale.setScalar(1);
+  }
+  selected=id;
+  edgeLines.forEach(e=>e.line.material.opacity=.15);
+  if(!id){document.getElementById('info').classList.remove('open');return;}
+  const nd=nodeMap[id];if(!nd)return;
+  nd.mesh.material.emissiveIntensity=1.5;nd.mesh.scale.setScalar(1.22);
+
+  // fly camera to node
+  targetLook.set(nd.x,nd.y,nd.z);
+
+  edgeLines.forEach(e=>{
+    const conn=e.fid===id||e.tid===id;
+    e.line.material.opacity=conn?.65:.04;
+  });
+
+  const info=nd.info||{};
+  document.getElementById('i-badge').textContent=info.cat||'Service';
+  document.getElementById('i-badge').style.background=h2s(nd.col);
+  document.getElementById('i-name').textContent=nd.label;
+  document.getElementById('i-cat').textContent=nd.sub;
+  document.getElementById('i-desc').textContent=info.desc||'';
+  document.getElementById('i-why').textContent=info.why||'';
+  document.getElementById('i-trap').textContent=info.trap||'';
+
+  const cl=document.getElementById('i-clist');
+  cl.innerHTML='';
+  EDGES.forEach(([f,t,ft,lbl])=>{
+    const isF=f===id,isT=t===id;
+    if(!isF&&!isT)return;
+    const oid=isF?t:f;
+    const on=nodeMap[oid];if(!on)return;
+    const fc=FC[ft]||0x888888;
+    const div=document.createElement('div');
+    div.className='ci';
+    div.innerHTML=`<div class="ci-dot" style="background:${h2s(fc)}"></div>
+      <span style="color:#7A7F94;font-size:11px">${isF?'→':'←'} ${on.label}</span>
+      <span style="color:#1C1F2E;font-size:10px;margin-left:auto">${lbl||ft}</span>`;
+    cl.appendChild(div);
+  });
+  document.getElementById('info').classList.add('open');
+};
+
+// ═══════════════════════════════════════════════════════════════
+// FLOW FILTER
+// ═══════════════════════════════════════════════════════════════
+
+window.setFlow=function(flow){
+  activeFlow=flow;
+  document.querySelectorAll('.fb').forEach(b=>b.classList.remove('active'));
+  const btn=document.querySelector(`[data-f="${flow}"]`);
+  if(btn){
+    btn.classList.add('active');
+    btn.style.color='#04060f';
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// ANIMATION
+// ═══════════════════════════════════════════════════════════════
+
+const clk=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clk.getDelta(),.05);
+  const t=clk.getElapsedTime();
+
+  // smooth cam
+  cTheta+=(tTheta-cTheta)*.1;cPhi+=(tPhi-cPhi)*.1;cRadius+=(tRadius-cRadius)*.1;
+
+  // keyboard pan — arrows move center, shift = faster
+  if(keys['ArrowLeft']||keys['ArrowRight']||keys['ArrowUp']||keys['ArrowDown']){
+    const spd=cRadius*(keys['Shift']?.003:.0015);
+    camera.getWorldDirection(_pfwd);
+    _prgt.crossVectors(_pfwd,camera.up).normalize();
+    _pup.crossVectors(_prgt,_pfwd);
+    if(keys['ArrowLeft'])  targetLook.addScaledVector(_prgt,-spd);
+    if(keys['ArrowRight']) targetLook.addScaledVector(_prgt, spd);
+    if(keys['ArrowUp'])    targetLook.addScaledVector(_pup,  spd);
+    if(keys['ArrowDown'])  targetLook.addScaledVector(_pup, -spd);
+  }
+
+  applyCam();
+
+  // node float + ring pulse
+  nodeMeshes.forEach(m=>{
+    const off=m.userData.ringOffset||0;
+    m.position.y=m.userData.baseY+.035*Math.sin(t*.5+off);
+    const ring=m.userData.ring;
+    if(ring){
+      ring.position.y=m.position.y;
+      ring.material.opacity=.12+.12*Math.sin(t*.8+off+Math.PI);
+      ring.scale.setScalar(1+.12*Math.sin(t*.8+off));
+    }
+    const glow=m.userData.glow;
+    if(glow){
+      glow.position.y=m.position.y;
+      glow.material.opacity=.04+.025*Math.sin(t*.6+off);
+    }
+  });
+
+  // particles
+  const pos=pGeo.attributes.position.array;
+  pData.forEach(p=>{
+    const vis=activeFlow==='all'||p.ft===activeFlow;
+    if(!vis){pos[p.idx*3]=1e7;return;}
+    p.t=(p.t+dt*p.speed)%1;
+    pos[p.idx*3]=p.from.x+(p.to.x-p.from.x)*p.t;
+    pos[p.idx*3+1]=p.from.y+(p.to.y-p.from.y)*p.t+.07*Math.sin(p.t*Math.PI);
+    pos[p.idx*3+2]=p.from.z+(p.to.z-p.from.z)*p.t;
+  });
+  pGeo.attributes.position.needsUpdate=true;
+
+  // edge visibility
+  edgeLines.forEach(e=>{
+    const vis=activeFlow==='all'||e.ft===activeFlow;
+    e.line.visible=vis;
+    if(vis&&!selected) e.line.material.opacity=.15;
+  });
+
+  // 2D labels — project each node's world pos to screen each frame
+  if(lblsOn){
+    for(const id in lblEls){
+      const nd=nodeMap[id];
+      const lobj=lblEls[id];
+      if(!nd){lobj.el.style.display='none';continue;}
+      _lp.copy(nd.mesh.position);
+      _lp.project(camera);          // NDC: x/y in [-1,1], z<1 = in front
+      if(_lp.z>=1){lobj.el.style.display='none';continue;}
+      const sx=(_lp.x*.5+.5)*innerWidth;
+      const sy=(1-(_lp.y*.5+.5))*innerHeight;
+      const dist=camera.position.distanceTo(nd.mesh.position);
+      // fade with distance — closer = more opaque, farther = transparent
+      const op=Math.max(0,Math.min(1,(75-dist)/40));
+      if(op<.04){lobj.el.style.display='none';continue;}
+      // screen-space sphere radius so label sits just above the sphere edge
+      const screenR=(lobj.sz*innerHeight)/(dist*_tanHalfFov*2);
+      const fs=Math.max(7.5,Math.min(12,330/dist));
+      lobj.el.style.display='flex';
+      lobj.el.style.left=sx+'px';
+      lobj.el.style.top=(sy-screenR-5)+'px';  // bottom of label = top of sphere +5px
+      lobj.el.style.opacity=op;
+      lobj.el.style.zIndex=Math.max(1,Math.floor(80-dist));
+      lobj.span.style.fontSize=fs+'px';
+      lobj.el.classList.toggle('sel',id===selected);
+    }
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
